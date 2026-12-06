@@ -46,6 +46,19 @@ public static class RevisionFileContextMenu
             ],
             enabled: single,
             disabledTip: "Select a single file"));
+        if (DiffWeaveExtension.IsAvailable)
+        {
+            items.Add(MenuKit.Sub(
+                "Open with DiffWeave",
+                "Diff",
+                [
+                    MenuKit.Item("A ↔ B (parent ↔ this revision)", "Diff", () => _ = DiffWeaveAsync(context, first, workingDirectory: false)),
+                    MenuKit.Item("B ↔ working directory", "Diff", () => _ = DiffWeaveAsync(context, first, workingDirectory: true), enabled: exists, disabledTip: noWorkingFile),
+                ],
+                enabled: single,
+                disabledTip: "Select a single file"));
+        }
+
         items.Add(MenuKit.Item("Open working directory file", "ViewFile", () => ShellLauncher.Open(full), enabled: single && exists, disabledTip: noWorkingFile));
         items.Add(MenuKit.Item("Open working directory file with…", "FolderOpen", () => FileListContextMenu.OpenWith(context, full), enabled: single && exists, disabledTip: noWorkingFile));
         items.Add(MenuKit.Item("Open this revision (temp file)", "ViewFile", () => _ = OpenRevisionAsync(context, first, with: false), enabled: single, disabledTip: "Select a single file"));
@@ -152,6 +165,15 @@ public static class RevisionFileContextMenu
             ? await RevisionFileCommands.DifftoolAsync(context.WorkingDir, revision, null, path)
             : await RevisionFileCommands.DifftoolAsync(context.WorkingDir, await RevisionFileCommands.ResolveBaseAsync(context.WorkingDir, revision, context.BaseRevision), revision, path);
         FileListContextMenu.ReportFailure(context, "Difftool", error);
+    }
+
+    private static async Task DiffWeaveAsync(FileMenuContext context, string path, bool workingDirectory)
+    {
+        string revision = context.Revision!;
+        string? error = workingDirectory
+            ? await RevisionFileCommands.DiffWeaveAsync(context.WorkingDir, revision, null, path)
+            : await RevisionFileCommands.DiffWeaveAsync(context.WorkingDir, await RevisionFileCommands.ResolveBaseAsync(context.WorkingDir, revision, context.BaseRevision), revision, path);
+        FileListContextMenu.ReportFailure(context, "DiffWeave", error);
     }
 
     private static async Task OpenRevisionAsync(FileMenuContext context, string path, bool with)

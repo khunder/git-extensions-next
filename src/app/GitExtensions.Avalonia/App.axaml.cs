@@ -26,6 +26,9 @@ public sealed class App : Application
             EditorZoom.Install();
             RowColors.Apply();
 
+            // Optional: only there when diffweave.dll was put under the application folder.
+            DiffWeaveExtension.TryLoad();
+
             MainWindow window = new();
             MainWindowViewModel viewModel = new(git, new WindowFolderPicker(window));
             window.DataContext = viewModel;

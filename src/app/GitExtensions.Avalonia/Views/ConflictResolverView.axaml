@@ -35,6 +35,8 @@
                   ToolTip.Tip="Take the version of the current branch (git checkout --ours, then git add). During a rebase this is the branch being rebased onto." />
           <Button x:Name="UseTheirsButton" Content="Use theirs" Command="{Binding UseTheirsCommand}" IsVisible="{Binding CanChooseSides}" Margin="0,0,6,0"
                   ToolTip.Tip="Take the incoming version (git checkout --theirs, then git add). During a rebase this is your commit being replayed." />
+          <Button x:Name="DiffWeaveButton" Content="Merge with DiffWeave" Command="{Binding ResolveWithDiffWeaveCommand}" IsVisible="{Binding CanUseDiffWeave}" Margin="0,0,6,0"
+                  ToolTip.Tip="Open a three-way merge (base, ours, theirs) in the DiffWeave extension. The file is staged when the merge is resolved and saved there." />
           <Button x:Name="KeepFileButton" Content="{Binding KeepText}" Command="{Binding KeepFileCommand}" IsVisible="{Binding IsDeleteConflict}" Margin="0,0,6,0" />
           <Button x:Name="DeleteFileButton" Content="Delete file" Command="{Binding DeleteFileCommand}" IsVisible="{Binding IsDeleteConflict}" Margin="0,0,6,0" />
           <Button x:Name="MarkResolvedButton" Content="Mark as resolved" Command="{Binding MarkResolvedCommand}" IsVisible="{Binding CanChooseSides}" Margin="0,0,6,0"

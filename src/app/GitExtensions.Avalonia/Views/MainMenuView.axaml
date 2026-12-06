@@ -284,7 +284,11 @@
 
     <!-- Plugins -->
     <MenuItem x:Name="PluginsMenu" Header="_Plugins">
-      <MenuItem Header="(no plugins)" IsEnabled="False" />
+      <MenuItem x:Name="DiffWeaveMenuItem" Header="_DiffWeave (diff and merge)" IsVisible="{Binding IsDiffWeaveAvailable}" Command="{Binding OpenDiffWeaveCommand}"
+                ToolTip.Tip="{Binding DiffWeaveVersion}">
+        <MenuItem.Icon><local:AppIcon IconName="Diff" /></MenuItem.Icon>
+      </MenuItem>
+      <MenuItem x:Name="NoPluginsMenuItem" Header="(no plugins)" IsEnabled="False" IsVisible="{Binding !IsDiffWeaveAvailable}" />
       <Separator />
       <MenuItem Header="Plugins _settings…" Classes="stub" >
         <MenuItem.Icon><local:AppIcon IconName="Settings" /></MenuItem.Icon>

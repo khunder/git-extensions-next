@@ -89,6 +89,115 @@ public static class RevisionFileCommands
         }
     }
 
+    /// <summary>
+    ///  Compares one file in the DiffWeave extension: <paramref name="left"/> with <paramref name="right"/>, or with the
+    ///  working directory file when <paramref name="right"/> is null. A side where the file does not exist is empty.
+    /// </summary>
+    public static async Task<string?> DiffWeaveAsync(string workingDir, string left, string? right, string path)
+    {
+        try
+        {
+            (string leftFile, string leftLabel) = await DiffWeaveSideAsync(workingDir, left, path);
+            (string rightFile, string rightLabel) = right is null
+                ? (Path.Combine(workingDir, path), $"{path} (working directory)")
+                : await DiffWeaveSideAsync(workingDir, right, path);
+
+            // Not awaited: the task only completes when the DiffWeave window is closed.
+            _ = Services.DiffWeaveExtension.RunAsync("--L1", leftLabel, "--L2", rightLabel, leftFile, rightFile);
+            return null;
+        }
+        catch (Exception ex)
+        {
+            return ex.Message;
+        }
+    }
+
+    private static async Task<(string File, string Label)> DiffWeaveSideAsync(string workingDir, string revision, string path)
+    {
+        string shortRevision = revision.Length > 8 ? revision[..8] : revision;
+        if (revision == EmptyTree || (await RunAsync(workingDir, ["cat-file", "-e", $"{revision}:{path}"])).Exit != 0)
+        {
+            // DiffWeave shows an empty pane for the null device, like git's own difftool does for added and deleted files.
+            return ("/dev/null", revision == EmptyTree ? $"{path} (does not exist)" : $"{path} (not in {shortRevision})");
+        }
+
+        (string? file, string? error) = await SaveTemporaryAsync(workingDir, revision, path);
+        return file is not null ? (file, $"{path} ({shortRevision})") : throw new InvalidOperationException(error);
+    }
+
+    /// <summary>
+    ///  Resolves an unmerged file in the DiffWeave extension: a three-way merge of the base, our and their version of
+    ///  the index into the working directory file. Returns DiffWeave's exit code once its window is closed (0: the merge
+    ///  was resolved and saved), or the reason it could not start.
+    /// </summary>
+    public static async Task<(int? Exit, string? Error)> DiffWeaveMergeAsync(string workingDir, string path)
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "GitExtensions", $"merge-{Guid.NewGuid():N}"[..14]);
+        try
+        {
+            Directory.CreateDirectory(folder);
+            string name = Path.GetFileNameWithoutExtension(path);
+            string extension = Path.GetExtension(path);
+            string baseFile = Path.Combine(folder, $"{name}.BASE{extension}");
+            string localFile = Path.Combine(folder, $"{name}.LOCAL{extension}");
+            string remoteFile = Path.Combine(folder, $"{name}.REMOTE{extension}");
+
+            if (!await CheckoutStageAsync(workingDir, 1, path, baseFile))
+            {
+                // Both sides added the file: there is no common base.
+                await File.WriteAllBytesAsync(baseFile, []);
+            }
+
+            if (!await CheckoutStageAsync(workingDir, 2, path, localFile) || !await CheckoutStageAsync(workingDir, 3, path, remoteFile))
+            {
+                return (null, "One side of the conflict has no version of this file: there is nothing to merge.");
+            }
+
+            int exit = await Services.DiffWeaveExtension.RunAsync(
+                "-m",
+                "--L1", $"{path} (base)",
+                "--L2", $"{path} (ours)",
+                "--L3", $"{path} (theirs)",
+                "-o", Path.Combine(workingDir, path),
+                baseFile, localFile, remoteFile);
+            return (exit, null);
+        }
+        catch (Exception ex)
+        {
+            return (null, ex.Message);
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Temporary files: the system cleans them up.
+            }
+        }
+    }
+
+    /// <summary>
+    ///  Writes one stage (1 base, 2 ours, 3 theirs) of an unmerged file to <paramref name="target"/>, converted like a
+    ///  checkout (line endings, filters) so that it compares cleanly with the working directory file, the way
+    ///  <c>git mergetool</c> does it. False when the stage does not exist.
+    /// </summary>
+    private static async Task<bool> CheckoutStageAsync(string workingDir, int stage, string path, string target)
+    {
+        // Prints "<temporary file>\t<path>"; the temporary file is created in the working directory.
+        (int exit, string output, _) = await RunAsync(workingDir, ["checkout-index", "--temp", $"--stage={stage}", "--", path]);
+        int tab = output.IndexOf('\t');
+        if (exit != 0 || tab <= 0)
+        {
+            return false;
+        }
+
+        File.Move(Path.Combine(workingDir, output[..tab]), target, overwrite: true);
+        return true;
+    }
+
     /// <summary>Writes the file as it is in <paramref name="revision"/> to <paramref name="target"/>.</summary>
     public static async Task<string?> SaveAsync(string workingDir, string revision, string path, string target)
     {

@@ -53,7 +53,7 @@ public sealed partial class ConflictResolverViewModel : ObservableObject
     private bool _isActive;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanChooseSides), nameof(IsDeleteConflict), nameof(KeepText), nameof(Summary))]
+    [NotifyPropertyChangedFor(nameof(CanChooseSides), nameof(CanUseDiffWeave), nameof(IsDeleteConflict), nameof(KeepText), nameof(Summary))]
     private ConflictKind _kind;
 
     [ObservableProperty]
@@ -81,6 +81,9 @@ public sealed partial class ConflictResolverViewModel : ObservableObject
     public bool HasMessage => Message.Length > 0;
 
     public bool CanChooseSides => Kind is ConflictKind.BothModified or ConflictKind.BothAdded or ConflictKind.Other;
+
+    /// <summary>Whether the file can be merged in the DiffWeave extension (it is installed and both sides have a version).</summary>
+    public bool CanUseDiffWeave => DiffWeaveExtension.IsAvailable && Kind is ConflictKind.BothModified or ConflictKind.BothAdded;
 
     public bool IsDeleteConflict => Kind is ConflictKind.DeletedByUs or ConflictKind.DeletedByThem;
 
@@ -262,6 +265,43 @@ public sealed partial class ConflictResolverViewModel : ObservableObject
     /// <summary>Delete-vs-modify: accepts the deletion.</summary>
     [RelayCommand]
     public Task<bool> DeleteFileAsync() => ResolveAsync(["rm", "--quiet", "--", FileName]);
+
+    /// <summary>
+    ///  Opens a three-way merge of the file in the DiffWeave extension. When the merge is resolved and saved there, the
+    ///  file is staged; otherwise it stays unmerged. The window is not modal: other files can be resolved meanwhile.
+    /// </summary>
+    [RelayCommand]
+    public async Task<bool> ResolveWithDiffWeaveAsync()
+    {
+        GitModule? module = _getModule();
+        if (module is null || !IsActive || FileName.Length == 0 || !CanUseDiffWeave)
+        {
+            return false;
+        }
+
+        // The selection may change while the DiffWeave window is open.
+        string name = FileName;
+        (int? exit, string? error) = await Views.ContextMenus.RevisionFileCommands.DiffWeaveMergeAsync(module.WorkingDir, name);
+        if (exit is null)
+        {
+            _reportError($"Could not merge {name} with DiffWeave: {error}");
+            return false;
+        }
+
+        bool resolved = exit == 0;
+        if (resolved)
+        {
+            GitRunResult result = await GitOperationRunner.RunAsync(module.GitExecutable, ["add", "--", name]);
+            if (!result.Succeeded)
+            {
+                _reportError($"git add failed for {name}: {result.Message}");
+                resolved = false;
+            }
+        }
+
+        await _refresh();
+        return resolved;
+    }
 
     private async Task<bool> ResolveAsync(params string[][] commands)
     {

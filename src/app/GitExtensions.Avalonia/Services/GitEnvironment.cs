@@ -60,6 +60,13 @@ public sealed class GitEnvironment
     /// </summary>
     public GitModule? OpenRepository(string path)
     {
+        // A relative path (e.g. "." from the command line) must be made absolute first: GitExecutor normalizes
+        // the working directory through Uri, which turns any relative path into an empty one.
+        if (!string.IsNullOrWhiteSpace(path))
+        {
+            path = Path.GetFullPath(path.Trim());
+        }
+
         string? workingDir = GitModule.TryFindGitWorkingDir(path);
         return workingDir is null ? null : new GitModule(ExecutorProvider, workingDir);
     }

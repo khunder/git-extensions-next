@@ -93,6 +93,17 @@ public static class FileListContextMenu
             enabled: single && exists,
             disabledTip: single ? "The file does not exist in the working directory" : "Select a single file",
             tip: "Opens the file in the editor configured for git (or the desktop's default editor)"));
+        if (DiffWeaveExtension.IsAvailable && !context.IsFolder)
+        {
+            items.Add(MenuKit.Item(
+                "Open with DiffWeave",
+                "Diff",
+                () => _ = DiffWeaveAsync(context, first),
+                enabled: single,
+                disabledTip: "Select a single file",
+                tip: "Compares the last commit (HEAD) with the working directory file"));
+        }
+
         items.Add(MenuKit.Item(
             "Show in folder",
             "BrowseFileExplorer",
@@ -171,6 +182,9 @@ public static class FileListContextMenu
             disabledTip: "Only files of the working directory can be deleted"));
         return MenuKit.Tidy(items);
     }
+
+    private static async Task DiffWeaveAsync(FileMenuContext context, string path)
+        => ReportFailure(context, "DiffWeave", await RevisionFileCommands.DiffWeaveAsync(context.WorkingDir, "HEAD", null, path));
 
     internal static void OpenWith(FileMenuContext context, string full)
     {

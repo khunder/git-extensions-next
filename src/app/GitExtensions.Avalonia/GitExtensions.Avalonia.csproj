@@ -79,6 +79,27 @@
     </ItemGroup>
   </Target>
 
+  <!--
+    The optional DiffWeave extension (Services/DiffWeaveExtension.cs): when its library build exists, it is copied to
+    extensions/DiffWeave next to the app, where the app finds and loads it at startup. By default it is looked for in a
+    "diffweave" checkout next to this repository, built there with
+      dotnet build src/DiffWeave.App -p:DiffWeaveAsLibrary=true
+    Point DiffWeaveLibraryDir at another folder that holds diffweave.dll to take it from there. Nothing happens when
+    the folder does not exist.
+  -->
+  <PropertyGroup>
+    <DiffWeaveLibraryDir Condition="'$(DiffWeaveLibraryDir)' == ''">$(RepoRoot)../diffweave/artifacts/bin/DiffWeave.App/$(Configuration.ToLowerInvariant())_library/</DiffWeaveLibraryDir>
+  </PropertyGroup>
+
+  <Target Name="CopyDiffWeaveExtension" AfterTargets="Build;Publish" Condition="Exists('$(DiffWeaveLibraryDir)diffweave.dll')">
+    <ItemGroup>
+      <DiffWeaveFile Include="$(DiffWeaveLibraryDir)diffweave.dll;$(DiffWeaveLibraryDir)diffweave.pdb;$(DiffWeaveLibraryDir)DiffWeave.Core.dll;$(DiffWeaveLibraryDir)DiffWeave.Core.pdb;$(DiffWeaveLibraryDir)DiffWeave.Extensibility.dll;$(DiffWeaveLibraryDir)DiffWeave.Extensibility.pdb" />
+      <DiffWeaveFile Remove="@(DiffWeaveFile)" Condition="!Exists('%(FullPath)')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(DiffWeaveFile)" DestinationFolder="$(OutDir)extensions/DiffWeave" SkipUnchangedFiles="true" Condition="'$(_IsPublishing)' != 'true'" />
+    <Copy SourceFiles="@(DiffWeaveFile)" DestinationFolder="$(PublishDir)extensions/DiffWeave" SkipUnchangedFiles="true" Condition="'$(_IsPublishing)' == 'true'" />
+  </Target>
+
   <Target Name="CopyAskPassToPublishDir" AfterTargets="Publish" Condition="'$(_IsPublishing)' == 'true'">
     <Copy SourceFiles="@(AskPassFile)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
   </Target>
